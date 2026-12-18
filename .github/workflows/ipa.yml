@@ -25,10 +25,10 @@ jobs:
           echo "$(brew --prefix lld)/bin" >> "$GITHUB_PATH"
       - name: Apply verified universal build changes
         env:
-          PATCH_DATA: ${{ secrets.DSH_UNIVERSAL_VI }}
+          PATCH_DATA: ${{ secrets.DSH_CHAT_VI }}
         run: |
           printf '%s' "$PATCH_DATA" | base64 -D | gzip -dc > "$RUNNER_TEMP/layout.patch"
-          echo "dd55cc69b88b125a7a15b68d0fd6d76f32ff4fec175b0834128bd3ad8d1beda5  $RUNNER_TEMP/layout.patch" | shasum -a 256 -c -
+          echo "1c55571bc97c9dc0907b7cc5be0e803557704d4bb2bc1c1e4cca46d5a7db9b28  $RUNNER_TEMP/layout.patch" | shasum -a 256 -c -
           git apply "$RUNNER_TEMP/layout.patch"
       - uses: actions/cache@v4
         id: guest
@@ -49,11 +49,11 @@ jobs:
           ditto build/Derived/Build/Products/Release-iphoneos/DSH.app Payload/DSH.app
           test -s Payload/DSH.app/DSH
           test -s Payload/DSH.app/root.tar.gz
-          ditto -c -k --keepParent Payload DSH-Universal-VI-unsigned.ipa
-          shasum -a 256 DSH-Universal-VI-unsigned.ipa > SHA256.txt
+          ditto -c -k --keepParent Payload DSH-Universal-VI-Chat-unsigned.ipa
+          shasum -a 256 DSH-Universal-VI-Chat-unsigned.ipa > SHA256.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: DSH-Universal-VI-unsigned
+          name: DSH-Universal-VI-Chat-unsigned
           path: |
-            DSH-Universal-VI-unsigned.ipa
+            DSH-Universal-VI-Chat-unsigned.ipa
             SHA256.txt
