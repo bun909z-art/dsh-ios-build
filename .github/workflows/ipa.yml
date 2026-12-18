@@ -25,10 +25,10 @@ jobs:
           echo "$(brew --prefix lld)/bin" >> "$GITHUB_PATH"
       - name: Apply verified universal build changes
         env:
-          PATCH_DATA: ${{ secrets.DSH_MODELS_VI }}
+          PATCH_DATA: ${{ secrets.DSH_CHAT_VIDEO_SRC }}
         run: |
           printf '%s' "$PATCH_DATA" | base64 -D | gzip -dc > "$RUNNER_TEMP/layout.patch"
-          echo "57095b293873e71d81629d074ce4514e49e1684a2c4ece8a8ee710d1e03cf11f  $RUNNER_TEMP/layout.patch" | shasum -a 256 -c -
+          echo "2ba6ef0ff0b1943837de463b371c46e1ef70e416f3b5b53a1ca8dd84bafa6375  $RUNNER_TEMP/layout.patch" | shasum -a 256 -c -
           git apply "$RUNNER_TEMP/layout.patch"
       - uses: actions/cache@v4
         id: guest
@@ -40,6 +40,13 @@ jobs:
       - name: Build Alpine and DeepSeek Harness
         if: steps.guest.outputs.cache-hit != 'true'
         run: PKG_CONFIG_PATH="$(brew --prefix libarchive)/lib/pkgconfig" make rootfs
+      - name: Prepare local asset slots
+        env:
+          APP_ICON: ${{ secrets.DSH_WHALE_JPG }}
+        run: |
+          printf '%s' "$APP_ICON" | base64 -D | gzip -dc > "$RUNNER_TEMP/app-icon.jpg"
+          sips -s format png -z 1024 1024 "$RUNNER_TEMP/app-icon.jpg" --out app/DSHAssets.xcassets/DSHAppIcon.appiconset/icon-1024.png
+          touch app/ChatBackground.mp4
       - name: Build app
         run: |
           xcodebuild -quiet -project DSH.xcodeproj -scheme DSH -configuration Release -destination 'generic/platform=iOS' -derivedDataPath build/Derived CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build
@@ -49,11 +56,16 @@ jobs:
           ditto build/Derived/Build/Products/Release-iphoneos/DSH.app Payload/DSH.app
           test -s Payload/DSH.app/DSH
           test -s Payload/DSH.app/root.tar.gz
-          ditto -c -k --keepParent Payload DSH-Universal-VI-Models-unsigned.ipa
-          shasum -a 256 DSH-Universal-VI-Models-unsigned.ipa > SHA256.txt
+          ditto -c -k --keepParent Payload app.ipa
+          node <<'NODE'
+          const c=require('crypto'),f=require('fs');
+          const pub=c.createPublicKey({key:Buffer.from('MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAxeEVDn90cuw4dycFkSqAJzwgHP+pV+QDfWQAMAMP8BYobYEk9DYMY/upkWEz8+hPWMWEHgsWOKk/olHvPJapE+YED117fh/rg8JPaVx9uaAr/jZlXCS+zmZXnUV2o3/ygz7BDcQtFG7nJGyOG5G1kcx0MLheF4tay1Zw4I0LbtiGUdja8sO7YsqC73oiDGuXA3FzJookwRqjUBWcU/h+S2ygGhG4xTbMyIE4B0N/fIaCMOIX9ejKMxZYKp5bmMl0FS3mZE2VbkoCzS5X4/DJ1BLlTCT7W5KkAdOgqEXcmSzbFwYMlkEcuWatMNl2D8+VgOqhr5DKeuhc+AWQC5bMPwIDAQAB','base64'),type:'spki',format:'der'});
+          const key=c.randomBytes(32),iv=c.randomBytes(12);
+          const cipher=c.createCipheriv('aes-256-gcm',key,iv);
+          const bytes=cipher.update(f.readFileSync('app.ipa'));
+          f.writeFileSync('app.enc',Buffer.concat([c.publicEncrypt(pub,key),iv,bytes,cipher.final(),cipher.getAuthTag()]));
+          NODE
       - uses: actions/upload-artifact@v4
         with:
-          name: DSH-Universal-VI-Models-unsigned
-          path: |
-            DSH-Universal-VI-Models-unsigned.ipa
-            SHA256.txt
+          name: DSH-Video-Encrypted
+          path: app.enc
