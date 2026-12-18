@@ -33,6 +33,13 @@ jobs:
       - name: Build Alpine and DeepSeek Harness
         if: steps.guest.outputs.cache-hit != 'true'
         run: PKG_CONFIG_PATH="$(brew --prefix libarchive)/lib/pkgconfig" make rootfs
+      - name: Apply verified phone settings patch
+        env:
+          PHONE_PATCH: ${{ secrets.DSH_PHONE_LAYOUT }}
+        run: |
+          printf '%s' "$PHONE_PATCH" > "$RUNNER_TEMP/layout.patch"
+          echo "e55b919a3b37da1e4995ad7da24c259cceb04041858a0b8f5b48388c2b81b7ae  $RUNNER_TEMP/layout.patch" | shasum -a 256 -c -
+          git apply "$RUNNER_TEMP/layout.patch"
       - name: Build app
         run: |
           xcodebuild -quiet -project DSH.xcodeproj -scheme DSH -configuration Release -destination 'generic/platform=iOS' -derivedDataPath build/Derived CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build
@@ -42,11 +49,11 @@ jobs:
           ditto build/Derived/Build/Products/Release-iphoneos/DSH.app Payload/DSH.app
           test -s Payload/DSH.app/DSH
           test -s Payload/DSH.app/root.tar.gz
-          ditto -c -k --keepParent Payload DSH-unsigned.ipa
-          shasum -a 256 DSH-unsigned.ipa > SHA256.txt
+          ditto -c -k --keepParent Payload DSH-iPhone-Settings-unsigned.ipa
+          shasum -a 256 DSH-iPhone-Settings-unsigned.ipa > SHA256.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: DSH-unsigned
+          name: DSH-iPhone-Settings-unsigned
           path: |
-            DSH-unsigned.ipa
+            DSH-iPhone-Settings-unsigned.ipa
             SHA256.txt
