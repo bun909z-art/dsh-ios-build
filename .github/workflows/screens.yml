@@ -1,0 +1,87 @@
+name: Capture Settings
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+jobs:
+  ipa:
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          repository: everettjf/dsh-ios
+          ref: bac298478545db7bb8762e82ba3db52f50ac6a5d
+          persist-credentials: false
+      - name: Prepare tools
+        run: |
+          ls -d /Applications/Xcode*.app
+          latest=$(ls -d /Applications/Xcode_27*.app 2>/dev/null | sort -V | tail -1 || true)
+          if [[ -n "$latest" ]]; then sudo xcode-select -s "$latest/Contents/Developer"; fi
+          xcodebuild -version
+          HOMEBREW_NO_AUTO_UPDATE=1 brew install meson ninja lld libarchive
+          echo "$(brew --prefix lld)/bin" >> "$GITHUB_PATH"
+      - uses: actions/cache@v4
+        id: guest
+        with:
+          path: build/root.tar.gz
+          key: guest-bac2984-arm64-v1
+      - name: Use short host name for guest uname
+        run: sudo hostname dsh-build
+      - name: Build Alpine and DeepSeek Harness
+        if: steps.guest.outputs.cache-hit != 'true'
+        run: PKG_CONFIG_PATH="$(brew --prefix libarchive)/lib/pkgconfig" make rootfs
+      - name: Capture settings in simulator
+        run: |
+          mkdir shots
+          python3 - <<'PY'
+          from pathlib import Path
+          import json
+          js="""(()=>{
+          if(window.shotsStarted)return;window.shotsStarted=true;
+          const find=t=>Array.from(document.querySelectorAll('button,[role=button],[role=tab],span,div')).reverse().find(x=>x.getBoundingClientRect().width && (x.innerText?.trim()===t || x.getAttribute('aria-label')===t));
+          let stage=0;
+          setInterval(()=>{
+            if(find('Continue')){find('Continue').click();return}
+            if(find('Configure later')){if(stage++>=2)find('Configure later').click();return}
+            if(find('Models')){if(stage++>=6)find('Models').click();return}
+            let b=document.querySelector('button.VOzbGW_trigger')||find('Settings');
+            if(b){b.click();stage=Math.max(3,stage)}else find('Open sidebar')?.click()
+          },2500)
+          })()"""
+          p=Path('app/DSHRootViewController.m')
+          s=p.read_text().replace('    self.pageLoaded = YES;', '    self.pageLoaded = YES;\n    [webView evaluateJavaScript:@'+json.dumps(js)+' completionHandler:nil];')
+          p.write_text(s)
+          p=Path('tests/DSHUITests/DSHLaunchUITests.m')
+          s=p.read_text()
+          s=s[:s.index('    // The sensitive capabilities')] + '''
+              [NSThread sleepForTimeInterval:1];
+              [self attachScreenshot:@"Capabilities"];
+              [table swipeUp];
+              [NSThread sleepForTimeInterval:1];
+              [self attachScreenshot:@"CapabilitiesMore"];
+          }
+          @end
+          '''
+          s=s.replace('    XCUIElement *menu = self.app.buttons[@"dsh.menu"];','''    for(int i=0;i<18;i++){
+                  [NSThread sleepForTimeInterval:2];
+                  [self attachScreenshot:[NSString stringWithFormat:@"Screen%02d",i]];
+              }
+              XCUIElement *menu = self.app.buttons[@"dsh.menu"];''')
+          p.write_text(s)
+          PY
+          xcrun simctl list devices available
+          for kind in iPad iPhone; do
+            id=$(xcrun simctl list devices available -j | python3 -c "import sys,json;print(next(d['udid'] for k,v in reversed(list(json.load(sys.stdin)['devices'].items())) if 'iOS' in k for d in v if d['name'].startswith('$kind')))")
+            xcrun simctl boot "$id" || true
+            xcrun simctl bootstatus "$id" -b
+            xcodebuild -quiet -project DSH.xcodeproj -scheme DSH -configuration Release -destination "platform=iOS Simulator,id=$id" -derivedDataPath build/Derived -parallel-testing-enabled NO -only-testing:DSHUITests/DSHLaunchUITests/testCapabilitiesScreenTogglesACapability -resultBundlePath "$kind.xcresult" test || xcrun simctl io "$id" screenshot "shots/$kind.png"
+            xcrun xcresulttool export attachments --path "$kind.xcresult" --output-path "shots/$kind" || true
+            xcrun simctl shutdown "$id"
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Settings
+          path: shots/
