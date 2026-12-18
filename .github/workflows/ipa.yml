@@ -7,7 +7,7 @@ permissions:
   contents: read
 jobs:
   ipa:
-    runs-on: macos-26
+    runs-on: macos-15
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v5
@@ -18,7 +18,7 @@ jobs:
       - name: Prepare tools
         run: |
           ls -d /Applications/Xcode*.app
-          latest=$(ls -d /Applications/Xcode_27*.app 2>/dev/null | sort -V | tail -1 || true)
+          latest=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1 || true)
           if [[ -n "$latest" ]]; then sudo xcode-select -s "$latest/Contents/Developer"; fi
           xcodebuild -version
           HOMEBREW_NO_AUTO_UPDATE=1 brew install meson ninja lld libarchive
