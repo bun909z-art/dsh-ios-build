@@ -25,10 +25,10 @@ jobs:
           echo "$(brew --prefix lld)/bin" >> "$GITHUB_PATH"
       - name: Apply verified universal build changes
         env:
-          PATCH_DATA: ${{ secrets.DSH_CHAT_VIDEO_SRC }}
+          PATCH_DATA: ${{ secrets.DSH_HARNESS_TOP }}
         run: |
           printf '%s' "$PATCH_DATA" | base64 -D | gzip -dc > "$RUNNER_TEMP/layout.patch"
-          echo "2ba6ef0ff0b1943837de463b371c46e1ef70e416f3b5b53a1ca8dd84bafa6375  $RUNNER_TEMP/layout.patch" | shasum -a 256 -c -
+          echo "c1f765008c5bac904721368d8e3ae4d5d7ae41d881163a5cd56dcc77d1d6801c  $RUNNER_TEMP/layout.patch" | shasum -a 256 -c -
           git apply "$RUNNER_TEMP/layout.patch"
       - uses: actions/cache@v4
         id: guest
