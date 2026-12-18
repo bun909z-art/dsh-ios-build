@@ -1,0 +1,44 @@
+name: Build DSH IPA
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  ipa:
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          repository: everettjf/dsh-ios
+          ref: bac298478545db7bb8762e82ba3db52f50ac6a5d
+          persist-credentials: false
+      - name: Prepare tools
+        run: |
+          ls -d /Applications/Xcode*.app
+          latest=$(ls -d /Applications/Xcode_27*.app 2>/dev/null | sort -V | tail -1 || true)
+          if [[ -n "$latest" ]]; then sudo xcode-select -s "$latest/Contents/Developer"; fi
+          xcodebuild -version
+          brew install meson ninja lld
+          echo "$(brew --prefix lld)/bin" >> "$GITHUB_PATH"
+      - name: Build Alpine and DeepSeek Harness
+        run: make rootfs
+      - name: Build app
+        run: |
+          xcodebuild -quiet -project DSH.xcodeproj -scheme DSH -configuration Release -destination 'generic/platform=iOS' -derivedDataPath build/Derived CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build
+      - name: Package unsigned IPA
+        run: |
+          mkdir Payload
+          ditto build/Derived/Build/Products/Release-iphoneos/DSH.app Payload/DSH.app
+          test -s Payload/DSH.app/DSH
+          test -s Payload/DSH.app/root.tar.gz
+          ditto -c -k --keepParent Payload DSH-unsigned.ipa
+          shasum -a 256 DSH-unsigned.ipa > SHA256.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DSH-unsigned
+          path: |
+            DSH-unsigned.ipa
+            SHA256.txt
