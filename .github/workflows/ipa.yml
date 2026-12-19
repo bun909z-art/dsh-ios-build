@@ -25,16 +25,16 @@ jobs:
           echo "$(brew --prefix lld)/bin" >> "$GITHUB_PATH"
       - name: Apply verified universal build changes
         env:
-          PATCH_DATA: ${{ secrets.DSH_HARNESS_TOP }}
+          PATCH_DATA: ${{ secrets.DSH_HARNESS_19 }}
         run: |
           printf '%s' "$PATCH_DATA" | base64 -D | gzip -dc > "$RUNNER_TEMP/layout.patch"
-          echo "c1f765008c5bac904721368d8e3ae4d5d7ae41d881163a5cd56dcc77d1d6801c  $RUNNER_TEMP/layout.patch" | shasum -a 256 -c -
+          echo "35252b61e838eec5b8d4272938312fd3619faff70bd6a3b016c28c45d6dfb67c  $RUNNER_TEMP/layout.patch" | shasum -a 256 -c -
           git apply "$RUNNER_TEMP/layout.patch"
       - uses: actions/cache@v4
         id: guest
         with:
           path: build/root.tar.gz
-          key: guest-models-57095b293873e71d81629d074ce4514e49e1684a2c4ece8a8ee710d1e03cf11f
+          key: guest-19-35252b61e838eec5b8d4272938312fd3619faff70bd6a3b016c28c45d6dfb67c
       - name: Use short host name for guest uname
         run: sudo hostname dsh-build
       - name: Build Alpine and DeepSeek Harness
