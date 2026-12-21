@@ -11,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: [ios]
+        suite: [ios, linux]
     timeout-minutes: 80
     steps:
       - uses: actions/checkout@v5
@@ -86,7 +86,7 @@ jobs:
           xcrun simctl boot "$SIM" || true
           LOG="$RUNNER_TEMP/simulator.log"
           result=0
-          xcodebuild -quiet -project DSH.xcodeproj -scheme DSH -configuration Release -destination "platform=iOS Simulator,name=$SIM" -derivedDataPath build/Sim -parallel-testing-enabled NO -collect-test-diagnostics never -only-testing:DSHUITests/DSHLaunchUITests/testHarnessBootsAndShowsWebUI -resultBundlePath build/QA.xcresult test >"$LOG" 2>&1 || result=$?
+          xcodebuild -quiet -project DSH.xcodeproj -scheme DSH -configuration Release -destination "platform=iOS Simulator,name=$SIM" -derivedDataPath build/Sim -parallel-testing-enabled NO -collect-test-diagnostics never -only-testing:DSHTests -only-testing:DSHUITests -resultBundlePath build/QA.xcresult test >"$LOG" 2>&1 || result=$?
           grep -E 'error:|TEST (FAILED|SUCCEEDED)|Executed [0-9]+ tests|Test Case .*failed' "$LOG" | cut -c1-250 | tail -40 || true
           xcrun xcresulttool get test-results summary --path build/QA.xcresult | grep -E '"(totalTestCount|failedTests|passedTests|skippedTests|testName|result)"' || true
           if [ "$result" != 0 ]; then
