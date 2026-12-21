@@ -8,7 +8,7 @@ permissions:
 jobs:
   ipa:
     runs-on: macos-15
-    timeout-minutes: 45
+    timeout-minutes: 65
     steps:
       - uses: actions/checkout@v5
         with:
@@ -25,16 +25,16 @@ jobs:
           echo "$(brew --prefix lld)/bin" >> "$GITHUB_PATH"
       - name: Apply verified universal build changes
         env:
-          PATCH_DATA: ${{ secrets.DSH_HARNESS_32_A }}${{ secrets.DSH_HARNESS_32_B }}${{ secrets.DSH_HARNESS_32_C }}
+          PATCH_DATA: ${{ secrets.DSH_HARNESS_33_A }}${{ secrets.DSH_HARNESS_33_B }}${{ secrets.DSH_HARNESS_33_C }}
         run: |
           printf '%s' "$PATCH_DATA" | base64 -D | gzip -dc > "$RUNNER_TEMP/layout.patch"
-          echo "b639f46e20cd40d8cced15b368094e77cb5f9c240e279460e71cecc4172c60ad  $RUNNER_TEMP/layout.patch" | shasum -a 256 -c -
+          echo "66b1eb39f3a971b52421fb07188e6d0e28b347e0949348e064c20e09ffda47f3  $RUNNER_TEMP/layout.patch" | shasum -a 256 -c -
           git apply "$RUNNER_TEMP/layout.patch"
       - uses: actions/cache@v4
         id: guest
         with:
           path: build/root.tar.gz
-          key: guest-19-b639f46e20cd40d8cced15b368094e77cb5f9c240e279460e71cecc4172c60ad
+          key: guest-19-66b1eb39f3a971b52421fb07188e6d0e28b347e0949348e064c20e09ffda47f3
       - name: Use short host name for guest uname
         run: sudo hostname dsh-build
       - name: Build Alpine and DeepSeek Harness
@@ -70,7 +70,7 @@ jobs:
           name: DSH-Video-Encrypted
           path: app.enc
       - name: Simulator tests
-        timeout-minutes: 23
+        timeout-minutes: 40
         run: |
           set -eo pipefail
           SIM=$(bash scripts/pick-simulator.sh)
@@ -78,10 +78,23 @@ jobs:
           xcrun simctl boot "$SIM" || true
           LOG="$RUNNER_TEMP/simulator.log"
           result=0
-          xcodebuild -quiet -project DSH.xcodeproj -scheme DSH -configuration Release -destination "platform=iOS Simulator,name=$SIM" -derivedDataPath build/Sim -parallel-testing-enabled NO -collect-test-diagnostics never -only-testing:DSHTests/DSHGuestIntegrationTests/testHarnessServesWebUI -resultBundlePath build/QA.xcresult test >"$LOG" 2>&1 || result=$?
+          xcodebuild -quiet -project DSH.xcodeproj -scheme DSH -configuration Release -destination "platform=iOS Simulator,name=$SIM" -derivedDataPath build/Sim -parallel-testing-enabled NO -collect-test-diagnostics never -only-testing:DSHTests -only-testing:DSHUITests -resultBundlePath build/QA.xcresult test >"$LOG" 2>&1 || result=$?
           grep -E 'error:|TEST (FAILED|SUCCEEDED)|Executed [0-9]+ tests|Test Case .*failed' "$LOG" | cut -c1-250 | tail -40 || true
-          xcrun xcresulttool get test-results summary --path build/QA.xcresult | grep -E '"(totalTestCount|failedTests|passedTests|skippedTests|testName|result|failureText|failureMessage)"' || true
+          xcrun xcresulttool get test-results summary --path build/QA.xcresult | grep -E '"(totalTestCount|failedTests|passedTests|skippedTests|testName|result)"' || true
           if [ "$result" != 0 ]; then
             xcrun xcresulttool get test-results summary --path build/QA.xcresult | python3 -c 'import json,sys; print([(f.get("testName"),str(f.get("failureText","")).splitlines()[0][:220]) for f in json.load(sys.stdin).get("testFailures",[]) if f.get("failureText")])' || true
           fi
+          exit "$result"
+      - name: Test guest and emulator
+        if: always() && !cancelled()
+        timeout-minutes: 14
+        run: |
+          export PKG_CONFIG_PATH="$(brew --prefix libarchive)/lib/pkgconfig"
+          make emulator > "$RUNNER_TEMP/emu-build.log" 2>&1
+          result=0
+          for suite in tests/emu-test.sh tests/rootfs-test.sh; do
+            out="$RUNNER_TEMP/$(basename "$suite").log"
+            bash "$suite" > "$out" 2>&1 || result=1
+            grep -E 'PASS|FAIL|passed|failed|not ok' "$out" | tail -40 | cut -c1-130 || true
+          done
           exit "$result"
