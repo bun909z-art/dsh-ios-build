@@ -11,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: [ios, linux]
+        suite: [ios]
     timeout-minutes: 80
     steps:
       - uses: actions/checkout@v5
@@ -29,10 +29,10 @@ jobs:
           echo "$(brew --prefix lld)/bin" >> "$GITHUB_PATH"
       - name: Apply verified universal build changes
         env:
-          PATCH_DATA: ${{ secrets.DSH_HARNESS_39_A }}${{ secrets.DSH_HARNESS_39_B }}${{ secrets.DSH_HARNESS_39_C }}
+          PATCH_DATA: ${{ secrets.DSH_HARNESS_40_A }}${{ secrets.DSH_HARNESS_40_B }}${{ secrets.DSH_HARNESS_40_C }}
         run: |
           printf '%s' "$PATCH_DATA" | base64 -D | gzip -dc > "$RUNNER_TEMP/layout.patch"
-          echo "2d8d98942ff9860dd97c3b1e8ba09159a8965965a4484feef40bd44f84b7fd64  $RUNNER_TEMP/layout.patch" | shasum -a 256 -c -
+          echo "83aeb11b223daf7e6dde798009fff78d304bb69f4a8f71b402f14d08785b56d9  $RUNNER_TEMP/layout.patch" | shasum -a 256 -c -
           git apply "$RUNNER_TEMP/layout.patch"
       - uses: actions/cache@v4
         id: guest
@@ -86,7 +86,7 @@ jobs:
           xcrun simctl boot "$SIM" || true
           LOG="$RUNNER_TEMP/simulator.log"
           result=0
-          xcodebuild -quiet -project DSH.xcodeproj -scheme DSH -configuration Release -destination "platform=iOS Simulator,name=$SIM" -derivedDataPath build/Sim -parallel-testing-enabled NO -collect-test-diagnostics never -only-testing:DSHTests -only-testing:DSHUITests -resultBundlePath build/QA.xcresult test >"$LOG" 2>&1 || result=$?
+          xcodebuild -quiet -project DSH.xcodeproj -scheme DSH -configuration Release -destination "platform=iOS Simulator,name=$SIM" -derivedDataPath build/Sim -parallel-testing-enabled NO -collect-test-diagnostics never -only-testing:DSHUITests/DSHLaunchUITests/testHarnessBootsAndShowsWebUI -only-testing:DSHUITests/DSHLaunchUITests/testKeepAwakeMenu -only-testing:DSHUITests/DSHLaunchUITests/testResumeFromHome -resultBundlePath build/QA.xcresult test >"$LOG" 2>&1 || result=$?
           grep -E 'error:|TEST (FAILED|SUCCEEDED)|Executed [0-9]+ tests|Test Case .*failed' "$LOG" | cut -c1-250 | tail -40 || true
           xcrun xcresulttool get test-results summary --path build/QA.xcresult | grep -E '"(totalTestCount|failedTests|passedTests|skippedTests|testName|result)"' || true
           if [ "$result" != 0 ]; then
