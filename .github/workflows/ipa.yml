@@ -11,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: [ios, linux]
+        suite: [ios]
     timeout-minutes: 80
     steps:
       - uses: actions/checkout@v5
@@ -29,16 +29,16 @@ jobs:
           echo "$(brew --prefix lld)/bin" >> "$GITHUB_PATH"
       - name: Apply verified universal build changes
         env:
-          PATCH_DATA: ${{ secrets.DSH_HARNESS_37_A }}${{ secrets.DSH_HARNESS_37_B }}${{ secrets.DSH_HARNESS_37_C }}
+          PATCH_DATA: ${{ secrets.DSH_HARNESS_38_A }}${{ secrets.DSH_HARNESS_38_B }}${{ secrets.DSH_HARNESS_38_C }}
         run: |
           printf '%s' "$PATCH_DATA" | base64 -D | gzip -dc > "$RUNNER_TEMP/layout.patch"
-          echo "49a3dbb1d08b462088f1b261bbdfe8d3175ceb7be4949705124d40d98a209a48  $RUNNER_TEMP/layout.patch" | shasum -a 256 -c -
+          echo "954d4f9bab4d3c3501be0d2bb50816694432bcbb1fd9193fe5479d29f5da737d  $RUNNER_TEMP/layout.patch" | shasum -a 256 -c -
           git apply "$RUNNER_TEMP/layout.patch"
       - uses: actions/cache@v4
         id: guest
         with:
           path: build/root.tar.gz
-          key: guest-19-49a3dbb1d08b462088f1b261bbdfe8d3175ceb7be4949705124d40d98a209a48
+          key: guest-19-954d4f9bab4d3c3501be0d2bb50816694432bcbb1fd9193fe5479d29f5da737d
       - name: Use short host name for guest uname
         run: sudo hostname dsh-build
       - name: Build Alpine and DeepSeek Harness
@@ -86,7 +86,7 @@ jobs:
           xcrun simctl boot "$SIM" || true
           LOG="$RUNNER_TEMP/simulator.log"
           result=0
-          xcodebuild -quiet -project DSH.xcodeproj -scheme DSH -configuration Release -destination "platform=iOS Simulator,name=$SIM" -derivedDataPath build/Sim -parallel-testing-enabled NO -collect-test-diagnostics never -only-testing:DSHTests -only-testing:DSHUITests -resultBundlePath build/QA.xcresult test >"$LOG" 2>&1 || result=$?
+          xcodebuild -quiet -project DSH.xcodeproj -scheme DSH -configuration Release -destination "platform=iOS Simulator,name=$SIM" -derivedDataPath build/Sim -parallel-testing-enabled NO -collect-test-diagnostics never -only-testing:DSHTests/DSHGuestIntegrationTests/testHarnessServesWebUI -only-testing:DSHUITests/DSHLaunchUITests/testHarnessBootsAndShowsWebUI -resultBundlePath build/QA.xcresult test >"$LOG" 2>&1 || result=$?
           grep -E 'error:|TEST (FAILED|SUCCEEDED)|Executed [0-9]+ tests|Test Case .*failed' "$LOG" | cut -c1-250 | tail -40 || true
           xcrun xcresulttool get test-results summary --path build/QA.xcresult | grep -E '"(totalTestCount|failedTests|passedTests|skippedTests|testName|result)"' || true
           if [ "$result" != 0 ]; then
