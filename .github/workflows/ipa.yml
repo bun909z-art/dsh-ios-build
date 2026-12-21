@@ -11,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: [ios]
+        suite: [ios, linux]
     timeout-minutes: 80
     steps:
       - uses: actions/checkout@v5
@@ -38,7 +38,7 @@ jobs:
         id: guest
         with:
           path: build/root.tar.gz
-          key: guest-19-4028505b9da58ccd3f349e9bae6ab7fdd6f4039982b18ab4bcd1af66195eda41
+          key: guest-19-aa5472d214b5df28974ea8abb7447a5efc4d399ff4dd01f573f99b519dae28c6
       - name: Use short host name for guest uname
         run: sudo hostname dsh-build
       - name: Build Alpine and DeepSeek Harness
@@ -86,7 +86,7 @@ jobs:
           xcrun simctl boot "$SIM" || true
           LOG="$RUNNER_TEMP/simulator.log"
           result=0
-          xcodebuild -quiet -project DSH.xcodeproj -scheme DSH -configuration Release -destination "platform=iOS Simulator,name=$SIM" -derivedDataPath build/Sim -parallel-testing-enabled NO -collect-test-diagnostics never -only-testing:DSHUITests -resultBundlePath build/QA.xcresult test >"$LOG" 2>&1 || result=$?
+          xcodebuild -quiet -project DSH.xcodeproj -scheme DSH -configuration Release -destination "platform=iOS Simulator,name=$SIM" -derivedDataPath build/Sim -parallel-testing-enabled NO -collect-test-diagnostics never -only-testing:DSHTests -only-testing:DSHUITests -resultBundlePath build/QA.xcresult test >"$LOG" 2>&1 || result=$?
           grep -E 'error:|TEST (FAILED|SUCCEEDED)|Executed [0-9]+ tests|Test Case .*failed' "$LOG" | cut -c1-250 | tail -40 || true
           xcrun xcresulttool get test-results summary --path build/QA.xcresult | grep -E '"(totalTestCount|failedTests|passedTests|skippedTests|testName|result)"' || true
           if [ "$result" != 0 ]; then
